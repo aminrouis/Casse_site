@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progressive Screen Cracking</title>
+<style>
+/* ---------- Demo page (replace with your website) ---------- */
+body { margin:0; font:16px/1.6 system-ui,sans-serif; background:#10151f; color:#dbe3f0; }
+section { min-height:70vh; padding:12vh 8vw; box-sizing:border-box; }
+section:nth-child(even) { background:#eef1f6; color:#1b2333; }
+h2 { font-size:clamp(28px,5vw,52px); margin:0 0 .4em; }
+section button { padding:10px 18px; font:inherit; cursor:pointer; }
+
+/* ---------- Crack overlay: never intercepts input ---------- */
+.sc-layer { position:fixed; left:0; top:0; width:100%; height:100%; overflow:hidden; pointer-events:none; }
+.sc-layer * { pointer-events:none; }
+.sc-haze { z-index:2147483000; opacity:0; transition:opacity .8s;
+  background:radial-gradient(ellipse at center, transparent 40%, rgba(190,215,235,.28)),
+             linear-gradient(115deg, transparent 30%, rgba(255,255,255,.09) 45%, transparent 60%); }
+.sc-glass { z-index:2147483001; }
+.sc-shard { position:absolute; backdrop-filter:blur(.7px) brightness(1.12) contrast(1.12);
+  -webkit-backdrop-filter:blur(.7px) brightness(1.12) contrast(1.12); }
+svg.sc-layer { z-index:2147483002; }
+canvas.sc-layer { z-index:2147483003; }
+.sc-layer path { fill:none; stroke-linecap:round; stroke-linejoin:miter; }
+
+/* ---------- Spinner, ball, controls ---------- */
+#ball { position:fixed; left:0; top:0; width:36px; height:36px; margin:-18px; box-sizing:border-box;
+  border-radius:50%; z-index:2147483004; pointer-events:none;
+  border:4px solid rgba(127,160,200,.35); border-top-color:#4ea1ff; }
+#ball.solid { border:0; box-shadow:0 6px 18px rgba(0,0,0,.5);
+  background:radial-gradient(circle at 32% 28%, #fff, #9fb4c8 30%, #3b4b60 75%, #151c28); }
+#controls { position:fixed; right:12px; top:12px; z-index:2147483005; display:flex; gap:8px; }
+#controls button { padding:6px 12px; cursor:pointer; }
+</style>
+</head>
+<body>
+<main id="site"></main>
+<div id="ball" aria-hidden="true"></div>
+<div id="controls"><button id="pause">Pause</button><button id="reset">Reset</button></div>
+
+<script>
+/* =====================================================================
+   ScreenCracks: reusable engine. API:
+     const cracks = new ScreenCracks();
+     cracks.impact(clientX, clientY, strength);  // viewport coordinates
+     cracks.clear();                             // only for a new game
+   Geometry is stored per impact, anchored in document space:
+   x as a fraction of document width, y in document pixels.
+   ===================================================================== */
+class ScreenCracks {
+  constructor() {
+    this.NS = 'http://www.w3.org/2000/svg';
+    this.impacts = [];
+    this.links = [];
+    this.particles = [];
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this.haze = this._layer('div', 'sc-haze');
+    this.glass = this._layer('div', 'sc-glass');
+    this.svg = this._layer(null, '', document.createElementNS(this.NS, 'svg'));
+    this.world = this._el('g', this.svg);
+    this.linkGroup = this._el('g', this.world);
+    this.canvas = this._layer('canvas', '');
+    this.ctx = this.canvas.getContext('2d');
+
+    this._queued = false;
+    const queue = () => {
+      if (this._queued) return;
+      this._queued = true;
+      requestAnimationFrame(() => { this._queued = false; this._sync(); });
+    };
+    addEventListener('scroll', queue, { passive: true });
+    addEventListener('resize', () => { this._sizeCanvas(); this._layout(); });
+    new ResizeObserver(() => this._layout()).observe(document.body);
+    this._sizeCanvas();
+    this._layout();
+  }
+
+  _layer(tag, cls, node) {
+    const n = node || document.createElement(tag);
+    n.setAttribute('class', 'sc-layer ' + cls);
+    n.setAttribute('aria-hidden', 'true');
+    document.documentElement.appendChild(n);
+    return n;
+  }
+  _el(tag, parent, attrs = {}) {
+    const n = document.createElementNS(this.NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    parent.appendChild(n);
+    return n;
+  }
+  _rand(a, b) { return a + Math.random() * (b - a); }
+  _width() { return document.documentElement.clientWidth; }
+  _anchor(imp) { return { x: imp.u * this._width(), y: imp.y }; }
+  _d(pts) { return 'M' + pts.map(p => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('L'); }
+
+  /* Jagged line walking outward from a point */
+  _walk(from, angle, length, step = 14) {
+    const pts = [from];
+    let p = from, a = angle, done = 0;
+    while (done < length) {
+      const s = Math.min(length - done, step * this._rand(.6, 1.5));
+      a += this._rand(-.28, .28) + (angle - a) * .35;   // jitter, but keep heading
+      p = { x: p.x + Math.cos(a) * s, y: p.y + Math.sin(a) * s };
+      pts.push(p);
+      done += s;
+    }
+    return pts;
+  }
+
+  /* One fracture = dark offset edge + bright edge, animated by dash offset */
+  _stroke(parent, pts, width, delay, duration, opacity = .92) {
+    const d = this._d(pts);
+    return [
+      { stroke: 'rgba(0,0,0,.55)', w: width * 1.25, shift: 1 },
+      { stroke: `rgba(238,248,255,${opacity})`, w: width, shift: 0 }
+    ].map(s => {
+      const path = this._el('path', parent, {
+        d, stroke: s.stroke, 'stroke-width': s.w.toFixed(2),
+        transform: `translate(${s.shift} ${s.shift})`
+      });
+      if (!this.reduced) {
+        const len = path.getTotalLength() + 1;
+        path.style.strokeDasharray = len;
+        const anim = path.animate(
+          [{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
+          { delay, duration, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'backwards' });
+        anim.onfinish = () => { path.style.strokeDasharray = 'none'; };
+      }
+      return path;
+    });
+  }
+
+  impact(clientX, clientY, strength = 1) {
+    const n = this.impacts.length;
+    const growth = Math.min(1, n / 18);                  // 0 → 1 over the game
+    const power = Math.max(.6, Math.min(1.4, strength));
+    const imp = { u: (clientX + scrollX) / this._width(), y: clientY + scrollY,
+                  verts: [], shards: [] };
+    imp.g = this._el('g', this.world);
+    this.impacts.push(imp);
+
+    const rayCount = Math.round(6 + growth * 6 + this._rand(0, 2));
+    const reach = (55 + growth * 220) * power;
+    imp.radius = reach * 1.8 + 40;
+    const base = this._rand(0, Math.PI * 2);
+    const rays = [];
+
+    /* Primary radial fractures, tapering in three pieces */
+    for (let i = 0; i < rayCount; i++) {
+      const angle = base + (i / rayCount) * Math.PI * 2 + this._rand(-.22, .22);
+      const pts = this._walk({ x: 0, y: 0 }, angle, reach * this._rand(.55, 1.5));
+      rays.push(pts);
+      const third = Math.ceil((pts.length - 1) / 3);
+      for (let k = 0; k < 3; k++) {
+        const part = pts.slice(k * third, (k + 1) * third + 1);
+        if (part.length > 1) this._stroke(imp.g, part, 2 - k * .6, k * 90, 130);
+      }
+      imp.verts.push(...pts.slice(2));
+
+      /* Branches and hairline secondary cracks */
+      pts.forEach((p, j) => {
+        if (j < 1 || Math.random() > .18 + growth * .22) return;
+        const side = Math.random() < .5 ? -1 : 1;
+        const branch = this._walk(p, angle + side * this._rand(.5, 1.1),
+                                  reach * this._rand(.15, .5), 9);
+        this._stroke(imp.g, branch, .75, 80 + j * 30, 200, .75);
+        imp.verts.push(branch[branch.length - 1]);
+        if (Math.random() < growth) {
+          const fine = this._walk(branch[1], angle - side * this._rand(.3, 1), reach * .16, 6);
+          this._stroke(imp.g, fine, .4, 220 + j * 30, 180, .6);
+        }
+      });
+    }
+
+    /* Spiderweb rings between neighbouring rays */
+    const rings = 2 + Math.round(growth * 3);
+    const at = (pts, r) => pts.find(p => Math.hypot(p.x, p.y) >= r);
+    for (let k = 1; k <= rings; k++) {
+      const r = reach * .6 * Math.pow(k / rings, 1.35) + 5;
+      for (let i = 0; i < rayCount; i++) {
+        if (Math.random() < .18 + k * .06) continue;
+        const a = at(rays[i], r * this._rand(.85, 1.15));
+        const b = at(rays[(i + 1) % rayCount], r * this._rand(.85, 1.15));
+        if (!a || !b) continue;
+        const mid = { x: (a.x + b.x) / 2 * .9, y: (a.y + b.y) / 2 * .9 };
+        this._stroke(imp.g, [a, mid, b], k === 1 ? 1.1 : .6, 60 + k * 70, 120, .8);
+        if (k <= 2 && Math.random() < .5) this._shard(imp, [a, mid, b, { x: 0, y: 0 }]);
+      }
+    }
+
+    /* Crushed core */
+    for (let i = 0; i < 14 + n; i++) {
+      if (i > 34) break;
+      const a = this._rand(0, 6.283), r = this._rand(0, 9);
+      const p = { x: Math.cos(a) * r, y: Math.sin(a) * r };
+      this._stroke(imp.g, this._walk(p, a + this._rand(-1.5, 1.5), this._rand(4, 13), 4), .7, 0, 80);
+    }
+
+    this._connect(imp, 1 + Math.round(growth * 3), 260 + growth * 340);
+    this._extendOld(imp, Math.round(growth * 3));
+    this._burst(imp, 18 + Math.round(growth * 20));
+
+    this.haze.style.opacity = Math.min(1, this.impacts.length / 25);
+    this._layout();
+  }
+
+  /* Faceted pane: tinted polygon plus optional backdrop distortion */
+  _shard(imp, pts) {
+    const light = Math.random() < .5;
+    this._el('polygon', imp.g, {
+      points: pts.map(p => `${p.x},${p.y}`).join(' '),
+      fill: light ? 'rgba(220,240,255,.10)' : 'rgba(0,10,25,.10)'
+    });
+    if (imp.shards.length >= 4) return;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    const el = document.createElement('div');
+    el.className = 'sc-shard';
+    el.style.width = Math.max(...xs) - x + 'px';
+    el.style.height = Math.max(...ys) - y + 'px';
+    el.style.clipPath = `polygon(${pts.map(p => `${p.x - x}px ${p.y - y}px`).join(',')})`;
+    this.glass.appendChild(el);
+    imp.shards.push({ el, x, y });
+  }
+
+  /* Join the new web to the nearest fracture points of older impacts */
+  _connect(imp, count, maxDist) {
+    const here = this._anchor(imp), found = [];
+    for (const other of this.impacts) {
+      if (other === imp) continue;
+      const o = this._anchor(other);
+      let best = null;
+      for (const to of other.verts) {
+        for (let i = 0; i < imp.verts.length; i += 3) {
+          const from = imp.verts[i];
+          const dist = Math.hypot(o.x + to.x - here.x - from.x, o.y + to.y - here.y - from.y);
+          if (!best || dist < best.dist) best = { dist, from, to, a: imp, b: other };
+        }
+      }
+      if (best && best.dist < maxDist) found.push(best);
+    }
+    found.sort((p, q) => p.dist - q.dist);
+    for (const link of found.slice(0, count)) {
+      const steps = Math.max(3, Math.round(link.dist / 18));
+      link.jitter = Array.from({ length: steps - 1 }, () => this._rand(-7, 7));
+      link.paths = this._stroke(this.linkGroup, this._linkPoints(link), .9, 250, 350, .75);
+      this.links.push(link);
+    }
+  }
+  _linkPoints({ a, b, from, to, jitter }) {
+    const A = this._anchor(a), B = this._anchor(b);
+    const p = { x: A.x + from.x, y: A.y + from.y }, q = { x: B.x + to.x, y: B.y + to.y };
+    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+    const mids = jitter.map((j, i) => {
+      const t = (i + 1) / (jitter.length + 1);
+      return { x: p.x + dx * t - dy / len * j, y: p.y + dy * t + dx / len * j };
+    });
+    return [p, ...mids, q];
+  }
+
+  /* Older cracks keep creeping as damage builds up (adds, never redraws) */
+  _extendOld(current, count) {
+    const older = this.impacts.filter(i => i !== current && i.verts.length);
+    for (let i = 0; i < count && older.length; i++) {
+      const imp = older[Math.floor(Math.random() * older.length)];
+      const tip = imp.verts[Math.floor(Math.random() * imp.verts.length)];
+      const pts = this._walk(tip, Math.atan2(tip.y, tip.x) + this._rand(-.5, .5), this._rand(40, 110));
+      this._stroke(imp.g, pts, .8, 300, 500, .7);
+      imp.verts.push(pts[pts.length - 1]);
+      imp.radius = Math.max(imp.radius, Math.hypot(pts.at(-1).x, pts.at(-1).y) + 40);
+    }
+  }
+
+  /* Reposition on resize; geometry itself is untouched */
+  _layout() {
+    for (const imp of this.impacts) {
+      const a = this._anchor(imp);
+      imp.g.setAttribute('transform', `translate(${a.x} ${a.y})`);
+    }
+    for (const link of this.links) {
+      const d = this._d(this._linkPoints(link));
+      link.paths.forEach(p => { p.style.strokeDasharray = 'none'; p.setAttribute('d', d); });
+    }
+    this._sync();
+  }
+
+  /* Follow the scroll; hide (not delete) far off-screen damage */
+  _sync() {
+    this.world.setAttribute('transform', `translate(${-scrollX} ${-scrollY})`);
+    for (const imp of this.impacts) {
+      const a = this._anchor(imp);
+      const seen = a.y + imp.radius > scrollY && a.y - imp.radius < scrollY + innerHeight;
+      imp.g.style.display = seen ? '' : 'none';
+      for (const s of imp.shards) {
+        s.el.style.display = seen ? '' : 'none';
+        s.el.style.transform = `translate(${a.x + s.x - scrollX}px, ${a.y + s.y - scrollY}px)`;
+      }
+    }
+  }
+
+  _sizeCanvas() {
+    const r = devicePixelRatio || 1;
+    this.canvas.width = innerWidth * r;
+    this.canvas.height = innerHeight * r;
+    this.ctx.setTransform(r, 0, 0, r, 0, 0);
+  }
+
+  _burst(imp, count) {
+    if (this.reduced) return;
+    const a = this._anchor(imp), idle = !this.particles.length;
+    for (let i = 0; i < count; i++) {
+      const dir = this._rand(0, 6.283), v = this._rand(60, 340);
+      this.particles.push({ x: a.x, y: a.y, vx: Math.cos(dir) * v, vy: Math.sin(dir) * v - 80,
+        life: this._rand(.35, .9), size: this._rand(1.5, 4.5), rot: dir });
+    }
+    if (!idle) return;
+    let last = performance.now();
+    const tick = now => {
+      const dt = Math.max(0, Math.min(.033, (now - last) / 1000));
+      last = now;
+      this.ctx.clearRect(0, 0, innerWidth, innerHeight);
+      this.particles = this.particles.filter(p => (p.life -= dt) > 0);
+      for (const p of this.particles) {
+        p.vy += 700 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += 9 * dt;
+        this.ctx.save();
+        this.ctx.translate(p.x - scrollX, p.y - scrollY);
+        this.ctx.rotate(p.rot);
+        this.ctx.globalAlpha = Math.min(1, p.life * 2.5);
+        this.ctx.fillStyle = '#e6f6ff';
+        this.ctx.strokeStyle = 'rgba(20,40,60,.6)';
+        this.ctx.beginPath();
+        this.ctx.moveTo(0, -p.size);
+        this.ctx.lineTo(p.size * .7, p.size * .6);
+        this.ctx.lineTo(-p.size * .5, p.size * .3);
+        this.ctx.closePath();
+        this.ctx.fill(); this.ctx.stroke();
+        this.ctx.restore();
+      }
+      if (this.particles.length) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  clear() {
+    this.impacts.forEach(i => { i.g.remove(); i.shards.forEach(s => s.el.remove()); });
+    this.linkGroup.replaceChildren();
+    this.impacts = []; this.links = []; this.particles = [];
+    this.haze.style.opacity = 0;
+  }
+}
+
+/* =====================================================================
+   Demo content
+   ===================================================================== */
+const titles = ['Welcome','Features','Gallery','Pricing','Stories','Team','Roadmap','FAQ','Blog','Contact'];
+document.getElementById('site').innerHTML = titles.map(t =>
+  `<section><h2>${t}</h2><p>This content stays fully usable behind the broken glass.
+   Select this text or press the button.</p>
+   <button onclick="this.textContent='Clicked ✓'">Click through the cracks</button></section>`).join('');
+
+/* =====================================================================
+   Spinner → ball → physics → impacts → auto-scroll
+   The ball lives in viewport space, so it stays visible while scrolling.
+   ===================================================================== */
+const cracks = new ScreenCracks();
+const ballEl = document.getElementById('ball');
+const R = 18, GRAVITY = 1500;
+const ball = { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0 };
+let phase = 'spin', clock = 0, last = null, paused = false, scrollTween = null, userHold = 0;
+
+function draw(scale = 1, spin = 0) {
+  ballEl.style.transform = `translate(${ball.x}px,${ball.y}px) scale(${scale}) rotate(${spin}deg)`;
+}
+
+function startScroll() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const from = scrollTween ? scrollTween.to : scrollY;
+  const to = Math.min(max, from + innerHeight * .45);
+  if (to - scrollY < 1 || userHold > 0) return;   // page end, or user is scrolling
+  scrollTween = { from: scrollY, to, t: 0 };
+}
+/* Never fight the visitor's own scrolling */
+['wheel','touchstart','keydown','pointerdown'].forEach(type =>
+  addEventListener(type, e => {
+    if (e.target.closest && e.target.closest('#controls')) return;
+    scrollTween = null; userHold = 1.5;
+  }, { passive: true }));
+
+function hit(x, y, speed) {
+  cracks.impact(x, y, .6 + speed / 1800);
+}
+
+function step(dt) {
+  const w = document.documentElement.clientWidth, h = innerHeight;
+  userHold -= dt;
+
+  if (scrollTween) {
+    scrollTween.t = Math.min(1, scrollTween.t + dt / .7);
+    const t = scrollTween.t, ease = t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+    scrollTo({ top: scrollTween.from + (scrollTween.to - scrollTween.from) * ease, behavior: 'instant' });
+    if (t === 1) scrollTween = null;
+  }
+
+  if (phase === 'spin') {                 // loading spinner
+    clock += dt;
+    draw(1, clock * 420);
+    if (clock > 1.6) { phase = 'charge'; clock = 0; ballEl.classList.add('solid'); }
+    return;
+  }
+  if (phase === 'charge') {               // pulls back, then slams into the screen
+    clock += dt;
+    const t = Math.min(1, clock / .8);
+    draw(t < .65 ? 1 + t * 2.5 : Math.max(1, 2.625 - (t - .65) / .35 * 1.625));
+    if (t === 1) {
+      hit(ball.x, ball.y, 600);
+      phase = 'play';
+      ball.vx = (Math.random() < .5 ? -1 : 1) * 330; ball.vy = -250;
+    }
+    return;
+  }
+
+  ball.vy += GRAVITY * dt;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+
+  if (ball.x < R || ball.x > w - R) {     // side walls
+    const left = ball.x < R;
+    ball.x = left ? R : w - R;
+    hit(left ? 1 : w - 1, ball.y, Math.abs(ball.vx));
+    ball.vx = -ball.vx;
+  }
+  if (ball.y < R && ball.vy < 0) {        // ceiling
+    ball.y = R;
+    hit(ball.x, 1, Math.abs(ball.vy));
+    ball.vy = -ball.vy * .6;
+  }
+  if (ball.y > h - R && ball.vy > 0) {    // bottom of visible screen
+    ball.y = h - R;
+    hit(ball.x, h - 4, ball.vy);
+    ball.vy = -Math.sqrt(2 * GRAVITY * h * (.5 + Math.random() * .25));
+    ball.vx = Math.sign(ball.vx || 1) * (220 + Math.random() * 260);
+    startScroll();
+  }
+  draw(1, ball.x * 2);
+}
+
+function loop(now) {
+  const dt = last === null ? 0 : Math.max(0, Math.min(.033, (now - last) / 1000));
+  last = now;
+  if (!paused) step(dt);
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('pause').onclick = e => {
+  paused = !paused;
+  e.target.textContent = paused ? 'Resume' : 'Pause';
+};
+document.getElementById('reset').onclick = () => {
+  cracks.clear();
+  scrollTween = null;
+  scrollTo({ top: 0, behavior: 'instant' });
+  ballEl.classList.remove('solid');
+  Object.assign(ball, { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0 });
+  phase = 'spin'; clock = 0;
+};
+
+history.scrollRestoration = 'manual';
+draw();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
