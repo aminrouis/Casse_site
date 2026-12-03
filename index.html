@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code de Minuit</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Raleway:wght@300;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="timer">
+    <button id="fullscreen" aria-label="Plein écran">⛶</button>
+    <div><span id="elapsedLabel">La nuit a commencé depuis :</span><strong id="elapsed">--</strong></div>
+    <div><span>Plus que :</span><strong id="remaining">--</strong></div>
+  </div>
+
+  <nav>
+    <a href="#accueil" class="logo">🌙 Code de Minuit</a>
+    <button id="burger" aria-label="Menu">☰</button>
+    <ul id="menu">
+      <li><a href="#quoi">La nuit</a></li>
+      <li><a href="#defis">Défis</a></li>
+      <li><a href="#equipes">Inscription</a></li>
+      <li><a href="#faq">FAQ</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
+
+  <div class="dots" id="dots"></div>
+
+  <main>
+    <section id="accueil" class="hero">
+      <div class="moon big"></div>
+      <h1><small>CODE DE</small>MINUIT<br>2026</h1>
+      <p class="date">3 et 4 décembre 2026, de 16h39 à 08h01</p>
+      <p class="tagline">Un défi entre étudiants pour <b>développer une application</b> web <b>en une nuit</b></p>
+      <div class="actions">
+        <a class="btn outline" href="#equipes">Inscription</a>
+        <a class="btn outline" href="#regles">Les règles</a>
+      </div>
+    </section>
+
+    <section id="quoi" class="row">
+      <div>
+        <h2 class="yellow"><b>Code de Minuit</b>, c'est quoi ?</h2>
+        <p class="blue">Une compétition qui réunit étudiants, enseignants et entreprises autour d'une application web.</p>
+        <p class="blue">Les participants ont une nuit pour imaginer, développer et livrer leur projet.</p>
+        <p>Pendant la nuit, les partenaires lancent des défis : ergonomie, architecture, collaboration… et récompensent les meilleures équipes.</p>
+      </div>
+      <div class="art">👩‍💻 🧑‍💻 👨‍🏫</div>
+    </section>
+
+    <section id="regles">
+      <h2 class="yellow center"><b>Règles du jeu</b> - Déroulement de la nuit</h2>
+      <div class="row">
+        <ul>
+          <li><b>Avant la nuit :</b> un sujet unique est préparé par les partenaires.</li>
+          <li><b>Les défis :</b> chaque partenaire propose les siens, avec des prix à gagner.</li>
+          <li><b>Au coucher du soleil :</b> le sujet est dévoilé sur tous les sites en même temps.</li>
+          <li><b>Jusqu'au matin :</b> les équipes développent puis livrent leur projet.</li>
+        </ul>
+        <div class="art">📄 🚀</div>
+      </div>
+    </section>
+
+    <section id="objectifs" class="row reverse">
+      <div>
+        <h2 class="yellow"><b>Objectifs</b> de la nuit</h2>
+        <p>Faire travailler ensemble des étudiants de formations différentes sur un projet commun.</p>
+        <p>Mettre en pratique ses connaissances et sa créativité, avec des enseignants présents pour aider et non pour noter.</p>
+      </div>
+      <div class="art"><div class="moon"></div></div>
+    </section>
+
+    <section id="defis" class="row">
+      <div>
+        <h2><b>Des défis</b> proposés par les partenaires</h2>
+        <p>Esprit d'équipe, technologie, accessibilité, communication, développement durable…</p>
+        <p>Chaque équipe choisit au maximum 5 défis avant l'heure limite.</p>
+        <div class="actions"><a class="btn" href="#faq">FAQ Défis</a><a class="btn" href="#contact">Proposer un défi</a></div>
+      </div>
+      <div class="art">🏆</div>
+    </section>
+
+    <section id="equipes" class="row reverse">
+      <div>
+        <h2><b>Des équipes</b> d'étudiants multi-disciplinaires</h2>
+        <p>Les étudiants forment librement leurs équipes. Tous les profils sont bienvenus : code, graphisme, rédaction, communication.</p>
+        <form id="form">
+          <input required placeholder="Nom de l'équipe" aria-label="Nom de l'équipe">
+          <button class="btn">Participer</button>
+          <output id="result"></output>
+        </form>
+      </div>
+      <div class="art">👥</div>
+    </section>
+
+    <section id="faq">
+      <h2 class="center"><b>FAQ</b></h2>
+      <details><summary>Combien de défis peut-on choisir ?</summary><p>5 au maximum.</p></details>
+      <details><summary>Faut-il savoir programmer ?</summary><p>Non, une équipe a besoin de nombreux talents.</p></details>
+      <footer id="contact">Contact : contact@example.com</footer>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
