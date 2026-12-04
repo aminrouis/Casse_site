@@ -143,13 +143,13 @@ $("form").onsubmit = e => {
 
     function crack(cx, cy) {
       sound(1400 + Math.random() * 600, 0.07, "triangle");
-      shake(10, 200);
+      shake(22, 280);
       let lines = "";
       for (let i = 0; i < 7; i++) {
-        const a = i * 0.9 + Math.random() * 0.5, r = 45 + Math.random() * 80;
+        const a = i * 0.9 + Math.random() * 0.5, r = 90 + Math.random() * 160;
         lines += `M0 0L${Math.cos(a) * r / 2 + 6} ${Math.sin(a) * r / 2}L${Math.cos(a) * r} ${Math.sin(a) * r}`;
       }
-      const s = add(`<svg class="crack" width="1" height="1"><path d="${lines}" stroke="#cdefff" stroke-width="2.5" fill="none" opacity=".7"/></svg>`);
+      const s = add(`<svg class="crack" width="1" height="1"><path d="${lines}" stroke="#cdefff" stroke-width="4" fill="none" opacity=".7"/></svg>`);
       s.style.left = Math.max(80, Math.min(innerWidth - 90, cx)) + "px";
       s.style.top = Math.max(80, Math.min(document.documentElement.scrollHeight - 80, cy + scrollY)) + "px";
     }
@@ -161,27 +161,28 @@ $("form").onsubmit = e => {
       const wave = add(`<i class="wave"></i>`);
       wave.style.left = r.left + r.width / 2 + "px";
       wave.style.top = r.top + r.height / 2 + "px";
-      wave.animate([{ scale: .2, opacity: 1 }, { scale: 5, opacity: 0 }], { duration: 450, easing: "ease-out" })
+      wave.animate([{ scale: .2, opacity: 1 }, { scale: 11, opacity: 0 }], { duration: 650, easing: "ease-out" })
         .onfinish = () => wave.remove();
     }
 
     function explode(el) {
-      sound(120, 0.35, "sawtooth", 0.15);
+      sound(120, 0.6, "sawtooth", 0.25);
+      sound(60, 0.7, "square", 0.2);
       sound(900, 0.1);
-      shake(28, 450);
+      shake(55, 600);
       impact(el);
       touched.add(el);
       const r = el.getBoundingClientRect();
       el.classList.add("broken");
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 80; i++) {
         const b = add(`<i class="bit"></i>`);
         b.style.left = r.left + Math.random() * r.width + "px";
         b.style.top = r.top + Math.random() * r.height + "px";
         b.style.background = ["#efc527", "#22b8c8", "#fff"][i % 3];
         b.animate(
           [{ transform: "none", opacity: 1 },
-           { transform: `translate(${Math.random() * 600 - 300}px,${Math.random() * 500 - 150}px) rotate(900deg) scale(.3)`, opacity: 0 }],
-          { duration: 900, easing: "ease-in" }
+           { transform: `translate(${Math.random() * 1200 - 600}px,${Math.random() * 900 - 350}px) rotate(1440deg) scale(.4)`, opacity: 0 }],
+          { duration: 1200, easing: "cubic-bezier(.1,.7,.6,1)" }
         ).onfinish = () => b.remove();
       }
       score++;

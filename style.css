@@ -1,7 +1,7 @@
 :root { --bg: #051923; --blue: #22b8c8; --yellow: #efc527; --text: #f2f2f2; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 60px; }
-body { background: var(--bg); color: var(--text); font: 20px/1.65 Barlow, sans-serif; }
+body { overflow-x: hidden; background: var(--bg); color: var(--text); font: 20px/1.65 Barlow, sans-serif; }
 a { color: inherit; text-decoration: none; }
 
 .timer { display: flex; justify-content: center; align-items: center; gap: 80px; background: var(--blue); padding: 10px; text-align: center; }
@@ -77,11 +77,11 @@ footer { margin-top: 80px; text-align: center; color: var(--blue); }
   #ball{position:fixed;left:0;top:0;width:40px;height:40px;z-index:61;pointer-events:none}
   #ball::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#126e75 0 50%,#efc527 0);box-shadow:0 0 18px #efc527;animation:spin .6s linear infinite}
   #ball::after{content:"🌙";position:absolute;inset:7px;border-radius:50%;background:#12180f;display:grid;place-items:center;font-size:15px}
-  .wave{position:fixed;width:80px;height:80px;margin:-40px;border:6px solid #efc527;border-radius:50%;z-index:56;pointer-events:none}
+  .wave{position:fixed;width:80px;height:80px;margin:-40px;border:10px solid #efc527;border-radius:50%;z-index:56;pointer-events:none}
   #hud{position:fixed;left:12px;bottom:45px;z-index:62;color:#efc527;font-weight:700}
   #hud button{margin-left:10px;cursor:pointer}
   .crack{position:absolute;z-index:40;pointer-events:none;overflow:visible}
-  .bit{position:fixed;width:11px;height:9px;z-index:55;pointer-events:none}
+  .bit{position:fixed;width:24px;height:18px;clip-path:polygon(0 0,100% 30%,40% 100%);z-index:55;pointer-events:none}
   .broken{visibility:hidden}
   /* Shaking and trembling */
   .tremble{animation:tremble .45s linear}
