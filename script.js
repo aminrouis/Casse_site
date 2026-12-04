@@ -141,17 +141,66 @@ $("form").onsubmit = e => {
     pause.onclick = () => { paused = !paused; pause.textContent = paused ? "Continuer" : "Pause"; };
     repair.onclick = () => location.reload();
 
-    function crack(cx, cy) {
-      sound(1400 + Math.random() * 600, 0.07, "triangle");
-      shake(22, 280);
-      let lines = "";
-      for (let i = 0; i < 7; i++) {
-        const a = i * 0.9 + Math.random() * 0.5, r = 90 + Math.random() * 160;
-        lines += `M0 0L${Math.cos(a) * r / 2 + 6} ${Math.sin(a) * r / 2}L${Math.cos(a) * r} ${Math.sin(a) * r}`;
+    // Broken glass drawn on a layer fixed over the screen
+    const glass = add(`<canvas id="glass"></canvas>`);
+    const ctx = glass.getContext("2d");
+    const fit = () => { glass.width = innerWidth; glass.height = innerHeight; };
+    fit();
+    addEventListener("resize", fit);
+    const rand = (a, b) => a + Math.random() * (b - a);
+
+    function stroke(points, width) {
+      // dark edge then bright edge, to give the glass some depth
+      for (const [offset, color, w] of [[2, "rgba(0,0,0,.6)", width + 1], [0, "rgba(225,245,255,.85)", width]]) {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x + offset, y + offset));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.stroke();
       }
-      const s = add(`<svg class="crack" width="1" height="1"><path d="${lines}" stroke="#cdefff" stroke-width="4" fill="none" opacity=".7"/></svg>`);
-      s.style.left = Math.max(80, Math.min(innerWidth - 90, cx)) + "px";
-      s.style.top = Math.max(80, Math.min(document.documentElement.scrollHeight - 80, cy + scrollY)) + "px";
+    }
+
+    function crack(cx, cy, big = false) {
+      sound(big ? 2600 : rand(1400, 2000), big ? 0.18 : 0.07, "triangle");
+      shake(big ? 30 : 18, 250);
+      // fade older cracks so the game stays visible
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "rgba(0,0,0,.12)";
+      ctx.fillRect(0, 0, glass.width, glass.height);
+      ctx.globalCompositeOperation = "source-over";
+
+      const count = big ? 16 : 9, length = big ? 380 : 150;
+      const rays = Array.from({ length: count }, (_, i) => {
+        let angle = i / count * Math.PI * 2 + rand(-.2, .2), x = cx, y = cy;
+        const points = [[x, y]], step = length * rand(.5, 1.3) / 5;
+        for (let k = 0; k < 5; k++) {
+          angle += rand(-.25, .25);
+          x += Math.cos(angle) * step;
+          y += Math.sin(angle) * step;
+          points.push([x, y]);
+        }
+        stroke(points.slice(0, 3), big ? 2.5 : 1.8);
+        stroke(points.slice(2), 1);
+        return points;
+      });
+      // spider web between neighbouring rays, with a few reflecting shards
+      rays.forEach((ray, i) => {
+        const next = rays[(i + 1) % count];
+        for (const k of [1, 2, 3]) if (Math.random() < .65) stroke([ray[k], next[k]], .8);
+        if (Math.random() < .5) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(...ray[1]);
+          ctx.lineTo(...next[1]);
+          ctx.fillStyle = `rgba(200,235,255,${rand(.08, .3)})`;
+          ctx.fill();
+        }
+      });
+      // point of impact
+      ctx.beginPath();
+      ctx.arc(cx, cy, big ? 14 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,.8)";
+      ctx.fill();
     }
 
     // shockwave ring where something breaks
@@ -178,11 +227,11 @@ $("form").onsubmit = e => {
         const b = add(`<i class="bit"></i>`);
         b.style.left = r.left + Math.random() * r.width + "px";
         b.style.top = r.top + Math.random() * r.height + "px";
-        b.style.background = ["#efc527", "#22b8c8", "#fff"][i % 3];
+        b.style.background = ["#efc527cc", "#22b8c8cc", "#dff4ffcc", "#ffffff88"][i % 4];
         b.animate(
           [{ transform: "none", opacity: 1 },
-           { transform: `translate(${Math.random() * 1200 - 600}px,${Math.random() * 900 - 350}px) rotate(1440deg) scale(.4)`, opacity: 0 }],
-          { duration: 1200, easing: "cubic-bezier(.1,.7,.6,1)" }
+           { transform: `translate(${Math.random() * 500 - 250}px,${innerHeight * (.5 + Math.random())}px) rotate(1440deg) scale(.4)`, opacity: 0 }],
+          { duration: 1200, easing: "cubic-bezier(.4,0,1,1)" }
         ).onfinish = () => b.remove();
       }
       score++;
@@ -248,7 +297,7 @@ $("form").onsubmit = e => {
         }
 
         const hit = solid.find(over);
-        if (hit) { crack(x, y); explode(hit); vy = -vy; }
+        if (hit) { crack(x, y, true); explode(hit); vy = -vy; }
         const text = soft.find(over);
         if (text) { touched.add(text); crack(x, y); tremble(text); }
         ball.style.transform = `translate(${x - 20}px,${y - 20}px)`;

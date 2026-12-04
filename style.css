@@ -80,7 +80,7 @@ footer { margin-top: 80px; text-align: center; color: var(--blue); }
   .wave{position:fixed;width:80px;height:80px;margin:-40px;border:10px solid #efc527;border-radius:50%;z-index:56;pointer-events:none}
   #hud{position:fixed;left:12px;bottom:45px;z-index:62;color:#efc527;font-weight:700}
   #hud button{margin-left:10px;cursor:pointer}
-  .crack{position:absolute;z-index:40;pointer-events:none;overflow:visible}
+  #glass{position:fixed;inset:0;z-index:40;pointer-events:none}
   .bit{position:fixed;width:24px;height:18px;clip-path:polygon(0 0,100% 30%,40% 100%);z-index:55;pointer-events:none}
   .broken{visibility:hidden}
   /* Shaking and trembling */
