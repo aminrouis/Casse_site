@@ -62,3 +62,30 @@ footer { margin-top: 80px; text-align: center; color: var(--blue); }
   nav ul { display: none; width: 100%; flex-direction: column; gap: 8px; }
   nav ul.open { display: flex; }
 }
+
+/* Intro and game */
+  #intro{position:fixed;inset:0;z-index:100;background:#02090e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+  #grow{transition:transform .4s}
+  #ring{width:150px;height:150px;border-radius:50%;background:conic-gradient(#126e75 0 50%,#efc527 0);display:grid;place-items:center;animation:spin 1.6s linear infinite}
+  #ring::after{content:"";width:105px;height:105px;border-radius:50%;background:#12180f}
+  #icon{position:absolute;top:45px;left:50%;translate:-50%;font-size:46px}
+  #spinWrap{position:relative}
+  @keyframes spin{to{rotate:360deg}}
+  #click{position:relative;z-index:2;background:none;border:0;color:#efc527;font:700 26px Barlow,sans-serif;cursor:pointer;margin-top:60px}
+  #clock{font-size:24px;padding:0 16px;color:#efc527;position:relative}
+  #paddle{position:fixed;bottom:22px;width:150px;height:14px;border-radius:9px;background:#efc527;z-index:60;box-shadow:0 0 15px #efc527}
+  #ball{position:fixed;left:0;top:0;width:40px;height:40px;z-index:61;pointer-events:none}
+  #ball::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#126e75 0 50%,#efc527 0);box-shadow:0 0 18px #efc527;animation:spin .6s linear infinite}
+  #ball::after{content:"🌙";position:absolute;inset:7px;border-radius:50%;background:#12180f;display:grid;place-items:center;font-size:15px}
+  .wave{position:fixed;width:80px;height:80px;margin:-40px;border:6px solid #efc527;border-radius:50%;z-index:56;pointer-events:none}
+  #hud{position:fixed;left:12px;bottom:45px;z-index:62;color:#efc527;font-weight:700}
+  #hud button{margin-left:10px;cursor:pointer}
+  .crack{position:absolute;z-index:40;pointer-events:none;overflow:visible}
+  .bit{position:fixed;width:11px;height:9px;z-index:55;pointer-events:none}
+  .broken{visibility:hidden}
+  /* Shaking and trembling */
+  .tremble{animation:tremble .45s linear}
+  @keyframes tremble{0%,100%{translate:0 0;rotate:0deg}20%{translate:-7px 3px;rotate:-2deg}40%{translate:7px -3px;rotate:2deg}60%{translate:-5px -2px;rotate:-1deg}80%{translate:4px 2px;rotate:1deg}}
+  #ring{filter:drop-shadow(0 0 12px #efc527)}
+  #icon{animation:tremble .45s infinite}
+  @media (prefers-reduced-motion:reduce){.tremble{animation:none}}
